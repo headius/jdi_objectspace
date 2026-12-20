@@ -1,5 +1,6 @@
 # object_walker.rb
 require 'java'
+require 'jruby'
 require 'jruby/util'
 
 module ObjectWalker
@@ -7,8 +8,9 @@ module ObjectWalker
   
   # Given a Ruby class, walk all live instances of that class
   def self.walk_objects(cls, &block)
-    # get all RubyObject instances
-    class_ref = VM.classes_by_name('org.jruby.RubyObject')[0]
+    # get all instances of the target class
+    class_name = JRuby.ref(cls).getReifiedRubyClass.name
+    class_ref = VM.classes_by_name(class_name)[0]
     object_refs = class_ref.instances(0)
     
     # get the current thread reference for the debugger
@@ -44,7 +46,7 @@ module ObjectWalker
         p e
       end
     end
-    
+
     # for as many objects, call the hook method
     object_refs.size.times {JRuby::Util.yield_once(cls, &block)}
   end
@@ -53,7 +55,9 @@ module ObjectWalker
   def self.init_vm
     raise "Already initialize" if defined? VM
     vmm = Bootstrap.virtual_machine_manager
-    sock_conn = vmm.attaching_connectors[0] # not guaranteed to be Socket
+    connectors = vmm.attaching_connectors
+    p connectors.to_s
+    sock_conn = connectors.find {|connector| connector.description =~ /socket/i} # not guaranteed to be Socket
     args = sock_conn.default_arguments
     args['port'].value = "12345"
     vm = sock_conn.attach(args)
